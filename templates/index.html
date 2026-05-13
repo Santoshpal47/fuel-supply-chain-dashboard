@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fuel Supply Chain Dashboard | NSUT BTP II</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=IBM+Plex+Serif:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">
+          <img
+            src="https://upload.wikimedia.org/wikipedia/commons/thumb/e/e4/NSUT_logo.png/250px-NSUT_logo.png?utm_source=commons.wikimedia.org&utm_campaign=index&utm_content=thumbnail"
+            alt="NSUT logo"
+            class="brand-logo"
+          >
+        </div>
+        <div>
+          <div class="brand-title">Fuel Supply Chain - Automated Logistics Dashboard</div>
+        </div>
+      </div>
+    </header>
+
+    <nav class="tabs">
+      <button class="tab active" data-tab="overview">Overview</button>
+      <button class="tab" data-tab="upload">MDP File Upload</button>
+      <button class="tab" data-tab="stock">Stock & Ullage</button>
+      <button class="tab" data-tab="forecast">SARIMA-LSTM Forecast</button>
+      <button class="tab" data-tab="alerts">Alerts & Dispatch</button>
+    </nav>
+
+    <main class="main">
+      <section id="panel-overview" class="panel active">
+        <section class="metrics-grid">
+          <article class="metric-card accent-navy">
+            <div class="metric-label">Total Depots</div>
+            <div class="metric-value" id="metricTotalDepots">5 <span>active</span></div>
+            <div class="metric-note" id="metricRegion">NCR Region</div>
+          </article>
+          <article class="metric-card accent-green">
+            <div class="metric-label">Avg Days of Cover</div>
+            <div class="metric-value" id="metricAvgDoc">8.4 <span>days</span></div>
+            <div class="metric-note" id="metricDocDelta">+1.2 days vs yesterday</div>
+          </article>
+          <article class="metric-card accent-amber">
+            <div class="metric-label">Total Ullage Available</div>
+            <div class="metric-value" id="metricUllage">6,300 <span>KL</span></div>
+            <div class="metric-note">Across all tanks</div>
+          </article>
+          <article class="metric-card accent-red">
+            <div class="metric-label">Critical Depots</div>
+            <div class="metric-value" id="metricCritical">1 <span>depot</span></div>
+            <div class="metric-note">Noida - DOC below threshold</div>
+          </article>
+          <article class="metric-card accent-gold">
+            <div class="metric-label">Forecast MAPE</div>
+            <div class="metric-value" id="metricMape">3.83 <span>%</span></div>
+            <div class="metric-note">Hybrid residual model</div>
+          </article>
+        </section>
+
+        <section class="grid-2">
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Depot Status - Real Time</h2>
+                <p class="card-subtitle">Stock | Ullage | Days of Cover | Status</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Depot</th>
+                    <th>Stock (KL)</th>
+                    <th>Ullage (KL)</th>
+                    <th>Days of Cover</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="depotTableBody"></tbody>
+              </table>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Stock vs Ullage - All Depots</h2>
+                <p class="card-subtitle">Tank capacity utilization</p>
+              </div>
+            </div>
+            <div class="chart-box"><canvas id="stockUllageChart"></canvas></div>
+          </article>
+        </section>
+
+        <section class="grid-2">
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Days of Cover by Depot</h2>
+                <p class="card-subtitle">Calculated from current stock and daily demand context</p>
+              </div>
+            </div>
+            <div id="docBars" class="doc-list"></div>
+            <p class="legend-line">Safe: > 7 days | Low: 3-7 days | Critical: < 3 days</p>
+          </article>
+
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Active Alerts</h2>
+                <p class="card-subtitle">Dispatch risk and tank-top warnings</p>
+              </div>
+            </div>
+            <div id="overviewAlerts" class="alert-stack"></div>
+          </article>
+        </section>
+      </section>
+
+      <section id="panel-upload" class="panel">
+        <section class="grid-2">
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Upload MDP Excel / CSV Files</h2>
+                <p class="card-subtitle">Drag and drop multiple files - the backend normalizes dates, headers, and values</p>
+              </div>
+            </div>
+            <div class="upload-zone" id="dropZone">
+              <div class="upload-icon">⬆</div>
+              <p><strong>Drop files here</strong> or click to browse</p>
+              <p class="upload-hint">Supports .xlsx, .xls, .csv</p>
+              <button class="primary-btn" id="chooseFiles">Choose Files</button>
+              <input type="file" id="fileInput" multiple accept=".xlsx,.xls,.csv" hidden>
+            </div>
+            <div class="file-list" id="fileList"></div>
+          </article>
+
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Date Synchronization Engine</h2>
+                <p class="card-subtitle">Canonical mapping + auto date-format resolution</p>
+              </div>
+            </div>
+            <div class="mapping-block">
+              <h3>Column Mapping Dictionary</h3>
+              <table class="mapping-table">
+                <tr><th>Input Header</th><th>Standard Field</th></tr>
+                <tr><td>delivery_date, fin_date, dispatch_dt, date</td><td>datetime</td></tr>
+                <tr><td>Qty, Quantity, Litres, Vol, volume</td><td>quantity_kl</td></tr>
+                <tr><td>Depot, depot_name, Location, loc</td><td>depot_id</td></tr>
+                <tr><td>Stock, stock_level, inventory, inv</td><td>stock_kl</td></tr>
+              </table>
+            </div>
+          </article>
+        </section>
+
+      </section>
+
+      <section id="panel-stock" class="panel">
+        <section class="metrics-grid three">
+          <article class="metric-card accent-navy">
+            <div class="metric-label">Total Stock</div>
+            <div class="metric-value" id="metricTotalStock">14,700 <span>KL</span></div>
+          </article>
+          <article class="metric-card accent-amber">
+            <div class="metric-label">Total Ullage</div>
+            <div class="metric-value" id="metricTotalUllage2">6,300 <span>KL</span></div>
+          </article>
+          <article class="metric-card accent-green">
+            <div class="metric-label">Tank Capacity</div>
+            <div class="metric-value" id="metricCapacity">21,000 <span>KL</span></div>
+          </article>
+        </section>
+
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Stock vs Ullage - Horizontal View</h2>
+              <p class="card-subtitle">Green means safe to dispatch, red means tank-top risk</p>
+            </div>
+          </div>
+          <div class="chart-box large"><canvas id="stockHorizChart"></canvas></div>
+        </section>
+
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Detailed Tank Status</h2>
+              <p class="card-subtitle">Derived from depot snapshot data</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Depot</th>
+                  <th>Tank Capacity (KL)</th>
+                  <th>Current Stock (KL)</th>
+                  <th>Ullage (KL)</th>
+                  <th>Fill %</th>
+                  <th>Dispatch Safe?</th>
+                </tr>
+              </thead>
+              <tbody id="stockTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <section id="panel-forecast" class="panel">
+        <section class="metrics-grid four">
+          <article class="metric-card accent-green">
+            <div class="metric-label">Model</div>
+            <div class="metric-value small" id="forecastModel">SARIMA-LSTM</div>
+            <div class="metric-note">Hybrid residual architecture</div>
+          </article>
+          <article class="metric-card accent-navy">
+            <div class="metric-label">MAPE</div>
+            <div class="metric-value" id="forecastMape">3.83<span>%</span></div>
+            <div class="metric-note" id="forecastMapeNote">< 5% target</div>
+          </article>
+          <article class="metric-card accent-navy">
+            <div class="metric-label">MAE</div>
+            <div class="metric-value" id="forecastMae">1.67</div>
+            <div class="metric-note">Mean absolute error</div>
+          </article>
+          <article class="metric-card accent-navy">
+            <div class="metric-label">RMSE</div>
+            <div class="metric-value" id="forecastRmse">2.05</div>
+            <div class="metric-note">Root mean square error</div>
+          </article>
+        </section>
+
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">SARIMA-LSTM Hybrid - 12-Month Forecast vs Actual</h2>
+              <p class="card-subtitle">Official PPAC series from Apr 2023 through Apr 2026</p>
+            </div>
+          </div>
+          <div class="chart-box large"><canvas id="forecastChart"></canvas></div>
+        </section>
+
+        <section class="grid-2">
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Model Comparison</h2>
+                <p class="card-subtitle">Comparative forecasting performance on the PPAC benchmark</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table" id="comparisonTable">
+                <thead>
+                  <tr>
+                    <th>Model</th>
+                    <th>MAE</th>
+                    <th>RMSE</th>
+                    <th>MAPE</th>
+                    <th>Interpretation</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Next 30-Day Demand Forecast</h2>
+                <p class="card-subtitle">Per depot - based on the monthly demand context</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Depot</th>
+                    <th>Forecast (KL/day)</th>
+                    <th>30-Day Total</th>
+                    <th>Trend</th>
+                  </tr>
+                </thead>
+                <tbody id="forecastTableBody"></tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+      </section>
+
+      <section id="panel-alerts" class="panel">
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">AI-Driven Dispatch Recommendation</h2>
+              <p class="card-subtitle">Based on Days of Cover + Ullage + Forecast</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Priority</th>
+                  <th>Depot</th>
+                  <th>Days of Cover</th>
+                  <th>Ullage Available</th>
+                  <th>Action Required</th>
+                  <th>Recommended Dispatch</th>
+                </tr>
+              </thead>
+              <tbody id="dispatchTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="grid-2">
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Carbon Footprint Optimization</h2>
+                <p class="card-subtitle">Operational gains from cleaner scheduling</p>
+              </div>
+            </div>
+            <div class="info-callout success">
+              <strong>Estimated reduction:</strong> unnecessary tanker trips drop when low-risk depots are not dispatched.
+            </div>
+            <ul class="summary-list">
+              <li><span>Tank-top situations today</span><strong id="carbonTankTop">0</strong></li>
+              <li><span>Unnecessary trips eliminated</span><strong id="carbonTrips">3</strong></li>
+              <li><span>Fuel saved (tanker trips)</span><strong id="carbonSaved">~840 litres/day</strong></li>
+            </ul>
+          </article>
+
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">System Summary</h2>
+                <p class="card-subtitle">Pipeline status and validation notes</p>
+              </div>
+            </div>
+            <ul class="summary-list">
+              <li><span>Files processed today</span><strong id="summaryFiles">30 MDP files</strong></li>
+              <li><span>Processing time</span><strong id="summaryProcessing">2.3 seconds</strong></li>
+              <li><span>Date mismatches fixed</span><strong id="summaryMismatches">7</strong></li>
+              <li><span>Outliers detected</span><strong id="summaryOutliers">2 entries</strong></li>
+              <li><span>Forecast horizon</span><strong>12 months</strong></li>
+              <li><span>Dashboard status</span><strong>Synced</strong></li>
+            </ul>
+          </article>
+        </section>
+      </section>
+    </main>
+
+    <footer class="footer">
+      Fuel Supply Chain Automated Logistics Dashboard | BTP II MEMEC23 | NSUT Dwarka
+    </footer>
+  </div>
+
+  <script>
+    window.__INITIAL_PAYLOAD__ = {{ initial_payload | tojson }};
+  </script>
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

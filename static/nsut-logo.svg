@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="NSUT logo">
+  <defs>
+    <path id="outerTop" d="M 70 256 A 186 186 0 0 1 442 256" />
+    <path id="outerBottom" d="M 442 256 A 186 186 0 0 1 70 256" />
+    <style>
+      .ring { fill: none; stroke: #e53935; stroke-width: 12; }
+      .orbit { fill: none; stroke: #e53935; stroke-width: 8; }
+      .wordmark { fill: #e53935; font-family: Arial, Helvetica, sans-serif; font-weight: 700; letter-spacing: 1px; }
+      .ringtext { fill: #e53935; font-family: Arial, Helvetica, sans-serif; font-weight: 700; font-size: 26px; letter-spacing: 1px; }
+    </style>
+  </defs>
+  <rect width="512" height="512" fill="#ffffff"/>
+  <circle cx="256" cy="256" r="214" class="ring"/>
+  <circle cx="256" cy="256" r="182" class="ring"/>
+
+  <ellipse cx="256" cy="256" rx="120" ry="182" class="orbit" transform="rotate(30 256 256)"/>
+  <ellipse cx="256" cy="256" rx="120" ry="182" class="orbit" transform="rotate(-30 256 256)"/>
+  <ellipse cx="256" cy="256" rx="96" ry="166" class="orbit"/>
+  <ellipse cx="256" cy="256" rx="96" ry="166" class="orbit" transform="rotate(90 256 256)"/>
+
+  <circle cx="184" cy="166" r="10" fill="#e53935"/>
+  <circle cx="330" cy="180" r="10" fill="#e53935"/>
+  <circle cx="343" cy="326" r="10" fill="#e53935"/>
+  <circle cx="183" cy="344" r="10" fill="#e53935"/>
+  <circle cx="256" cy="120" r="10" fill="#e53935"/>
+
+  <text x="256" y="286" text-anchor="middle" font-size="72" class="wordmark">NSUT</text>
+
+  <text class="ringtext">
+    <textPath href="#outerTop" startOffset="50%" text-anchor="middle">
+      NETAJI SUBHAS UNIVERSITY OF TECHNOLOGY
+    </textPath>
+  </text>
+  <text class="ringtext">
+    <textPath href="#outerBottom" startOffset="50%" text-anchor="middle">
+      NETAJI SUBHAS UNIVERSITY OF TECHNOLOGY
+    </textPath>
+  </text>
+
+</svg>

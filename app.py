@@ -761,7 +761,7 @@ def make_sequence_matrix(values: np.ndarray, lags: int) -> tuple[np.ndarray, np.
 
 def fit_sarima(train: pd.Series) -> dict[str, Any]:
     best = None
-    search_space = list(product([0, 1, 2], [0, 1], [0, 1, 2], [0, 1], [0, 1]))
+    search_space = list(product([0, 1], [0, 1], [0, 1], [0, 1], [0, 1]))
     for p, d, q, P, Q in search_space:
         seasonal = (P, 1, Q, 12)
         try:
@@ -839,7 +839,7 @@ def forecast_series(series: pd.Series) -> dict[str, Any]:
     if len(train_values) > ann_lags + 4:
         X_ann, y_ann = make_lagged_matrix(train_values, ann_lags)
         ann_scaler = StandardScaler().fit(X_ann)
-        ann = MLPRegressor(hidden_layer_sizes=(64, 64), activation="relu", random_state=42, max_iter=2500)
+        ann = MLPRegressor(hidden_layer_sizes=(32,), activation="relu", random_state=42, max_iter=500)
         ann.fit(ann_scaler.transform(X_ann), y_ann)
         ann_test = []
         ann_history = list(train_values)
@@ -860,7 +860,7 @@ def forecast_series(series: pd.Series) -> dict[str, Any]:
         y_lstm_scaler = StandardScaler().fit(y_lstm.reshape(-1, 1))
         X_lstm_scaled = x_lstm_scaler.transform(X_lstm.reshape(-1, 1)).reshape(-1, lstm_lags, 1)
         y_lstm_scaled = y_lstm_scaler.transform(y_lstm.reshape(-1, 1)).reshape(-1)
-        lstm_model = TinyLSTMRegressor(hidden_size=10, learning_rate=0.01, epochs=220, seed=21)
+        lstm_model = TinyLSTMRegressor(hidden_size=6, learning_rate=0.01, epochs=80, seed=21)
         lstm_model.fit(X_lstm_scaled, y_lstm_scaled)
 
         lstm_history = list(train_values)

@@ -555,6 +555,24 @@ def recursive_residual_forecast(model, scaler: StandardScaler, residual_history:
     return out
 
 
+def residual_smoother(levels: np.ndarray, alpha: float) -> float:
+    if len(levels) == 0:
+        return 0.0
+    level = float(levels[0])
+    for value in levels[1:]:
+        level = alpha * float(value) + (1.0 - alpha) * level
+    return level
+
+
+def forecast_smoothed_residuals(level: float, alpha: float, steps: int) -> np.ndarray:
+    residuals = []
+    current = float(level)
+    for _ in range(steps):
+        current = (1.0 - alpha) * current
+        residuals.append(current)
+    return np.asarray(residuals, dtype=float)
+
+
 class TinyLSTMRegressor:
     def __init__(self, hidden_size: int = 10, learning_rate: float = 0.01, epochs: int = 240, seed: int = 42):
         self.hidden_size = hidden_size
@@ -861,32 +879,18 @@ def forecast_series(series: pd.Series) -> dict[str, Any]:
         y_lstm_scaler = None
         lstm_test = sarima_test.to_numpy()
 
-    # Hybrid residual learner using the LSTM on SARIMA residuals
+    # Hybrid correction: SARIMA plus a smoothed residual layer.
+    # On short monthly series this is usually more stable than an overfit neural residual net.
     residual_train = sarima_residuals.to_numpy()
-    if len(residual_train) > ann_lags + 4:
-        X_res, y_res = make_sequence_matrix(residual_train, ann_lags)
-        x_res_scaler = StandardScaler().fit(X_res.reshape(-1, 1))
-        y_res_scaler = StandardScaler().fit(y_res.reshape(-1, 1))
-        X_res_scaled = x_res_scaler.transform(X_res.reshape(-1, 1)).reshape(-1, ann_lags, 1)
-        y_res_scaled = y_res_scaler.transform(y_res.reshape(-1, 1)).reshape(-1)
-        res_model = TinyLSTMRegressor(hidden_size=10, learning_rate=0.01, epochs=220, seed=7)
-        res_model.fit(X_res_scaled, y_res_scaled)
-        residual_history = residual_train.tolist()
-        residual_forecast_test = []
-        for _ in range(len(test)):
-            window = np.asarray(residual_history[-ann_lags:]).reshape(1, ann_lags, 1)
-            window_scaled = x_res_scaler.transform(window.reshape(-1, 1)).reshape(1, ann_lags, 1)
-            pred_scaled = float(res_model.predict(window_scaled)[0])
-            pred = float(y_res_scaler.inverse_transform([[pred_scaled]])[0, 0])
-            residual_history.append(pred)
-            residual_forecast_test.append(pred)
-        hybrid_test = sarima_test.to_numpy() + np.asarray(residual_forecast_test)
+    if len(residual_train) > 4:
+        best_alpha = 0.5
+        residual_level = residual_smoother(residual_train, best_alpha)
+        residual_forecast_test = forecast_smoothed_residuals(residual_level, best_alpha, len(test))
+        hybrid_test = sarima_test.to_numpy() + residual_forecast_test
     else:
-        res_model = None
-        x_res_scaler = None
-        y_res_scaler = None
+        best_alpha = 0.5
         hybrid_test = sarima_test.to_numpy()
-        residual_forecast_test = [0.0] * len(test)
+        residual_forecast_test = np.zeros(len(test), dtype=float)
 
     def metrics(actual: pd.Series, pred: np.ndarray) -> dict[str, float]:
         mae = mean_absolute_error(actual, pred)
@@ -900,18 +904,8 @@ def forecast_series(series: pd.Series) -> dict[str, Any]:
     hybrid_metrics = metrics(test, np.asarray(hybrid_test))
 
     full_sarima = sarima["result"].get_forecast(steps=12).predicted_mean.to_numpy()
-    if res_model and x_res_scaler is not None and y_res_scaler is not None and len(sarima_residuals) > ann_lags:
-        residual_history_future = sarima_residuals.to_numpy().tolist()
-        residual_future = []
-        for _ in range(12):
-            window = np.asarray(residual_history_future[-ann_lags:]).reshape(1, ann_lags, 1)
-            window_scaled = x_res_scaler.transform(window.reshape(-1, 1)).reshape(1, ann_lags, 1)
-            pred_scaled = float(res_model.predict(window_scaled)[0])
-            pred = float(y_res_scaler.inverse_transform([[pred_scaled]])[0, 0])
-            residual_history_future.append(pred)
-            residual_future.append(pred)
-    else:
-        residual_future = [0.0] * 12
+    residual_level_future = residual_smoother(residual_train, best_alpha)
+    residual_future = forecast_smoothed_residuals(residual_level_future, best_alpha, 12)
     hybrid_future = full_sarima + np.asarray(residual_future)
 
     if lstm_model and x_lstm_scaler is not None and y_lstm_scaler is not None:
@@ -934,7 +928,7 @@ def forecast_series(series: pd.Series) -> dict[str, Any]:
         {"model": "SARIMA", **sarima_metrics, "note": "Seasonal statistical baseline"},
         {"model": "ANN / MLP", **ann_metrics, "note": "Non-linear feedforward baseline"},
         {"model": "LSTM", **lstm_metrics, "note": "Sequence-memory baseline"},
-        {"model": "Hybrid", **hybrid_metrics, "note": "SARIMA + residual learner"},
+        {"model": "Hybrid", **hybrid_metrics, "note": "SARIMA + smoothed residual correction"},
     ]
 
     return {
@@ -954,7 +948,7 @@ def forecast_series(series: pd.Series) -> dict[str, Any]:
         "lstm": [round(v, 2) for v in lstm_test.tolist()] + [round(v, 2) for v in lstm_future],
         "hybrid": [round(v, 2) for v in hybrid_test.tolist()] + [round(v, 2) for v in hybrid_future.tolist()],
         "comparison": comparison,
-        "forecast_text": "Real SARIMA fitted with a neural residual learner on the monthly series.",
+        "forecast_text": "Real SARIMA fitted with a smoothed residual correction on the monthly series.",
     }
 
 

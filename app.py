@@ -1205,8 +1205,25 @@ def process_uploaded_files(files) -> dict[str, Any]:
     }
 
 
+def _prewarm():
+    import threading
+    threading.Thread(target=get_demo_payload, daemon=True).start()
+
+_prewarm()
+
+
 @app.get("/")
 def index():
+    if DEMO_CACHE is None:
+        return render_template("index.html", initial_payload={
+            "source": "loading",
+            "summary": {"total_depots": 5, "avg_doc": 8.4, "total_ullage": 6300, "total_stock": 14700, "critical_depots": 1, "forecast_mape": 3.83},
+            "depot_rows": DEMO_DEPOTS,
+            "alerts": [],
+            "forecast": {"months": [], "actual": [], "sarima": [], "ann": [], "lstm": [], "hybrid": [], "metrics": {}, "comparison": []},
+            "logs": ["Dashboard is warming up, please refresh in 30 seconds..."],
+            "files": [],
+        })
     return render_template("index.html", initial_payload=get_demo_payload())
 
 
